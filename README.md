@@ -46,7 +46,7 @@
 
 产物位于 `app/build/outputs/apk/debug/app-debug.apk`。SDK 路径在 `local.properties`，私有签名配置在 `keystore.properties`（不存在时使用标准 Debug 签名）。
 
-正式发布：`git tag v1.0.2 && git push origin v1.0.2`。推送 `v*` 标签会触发 `.github/workflows/release.yml`，在 JDK 21 下使用 Secrets 中的正式签名执行 `:app:assembleRelease`，并自动上传 APK 到对应 GitHub Release。tag 名应与根 `build.gradle` 中的 `appVersionName` 保持一致。
+正式发布：`git tag v1.0.2 && git push origin v1.0.2`。推送 `v*` 标签会触发 `.github/workflows/release.yml`，在 JDK 21 下使用 Secrets 中的正式签名执行 `:app:assembleRelease`，自动汇总上一标签以来的提交生成更新日志，并将 APK 与更新日志发布到对应 GitHub Release。tag 名应与根 `build.gradle` 中的 `appVersionName` 保持一致。
 
 ## 📁 项目结构
 

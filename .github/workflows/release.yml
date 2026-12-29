@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -38,9 +40,29 @@ jobs:
       - name: Build release APK
         run: ./gradlew :app:assembleRelease --no-daemon --console=plain
 
+      - name: Generate release notes
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          PREV_TAG=$(git tag --sort=-creatordate --merged HEAD | grep -F -v -x "${GITHUB_REF_NAME}" | head -n 1 || true)
+          {
+            echo "## 更新内容"
+            echo ""
+            if [ -n "$PREV_TAG" ]; then
+              git log --no-merges --pretty=format:'- %s (`%h`)' "${PREV_TAG}..HEAD"
+              echo ""
+              echo ""
+              echo "---"
+              echo ""
+              echo "**完整变更对比（Full Changelog）**：https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${GITHUB_REF_NAME}"
+            else
+              git log --no-merges -n 30 --pretty=format:'- %s (`%h`)'
+            fi
+          } > release-notes.md
+          cat release-notes.md
+
       - name: Upload APK to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: app/build/outputs/apk/release/*.apk
-          generate_release_notes: true
+          body_path: release-notes.md
