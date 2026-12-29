@@ -27,7 +27,10 @@ internal object HookStartup {
         val started = SystemClock.uptimeMillis()
         val scope = OptionHookScope(application, settings)
         try {
-            if (rewardAd) RewardAdHook.install(scope)
+            if (rewardAd) {
+                RewardAdHook.install(scope)
+                WelfareLegacyHook.install(scope)
+            }
             AdditionalFeatureHooks.install(scope)
             HookSupport.log("启动快路径", "完成，耗时=${SystemClock.uptimeMillis() - started}ms，" +
                 "缓存命中=${scope.cacheHits}，待补查任务=${scope.deferredCount}")

@@ -27,34 +27,44 @@ internal object NavigationHook {
                 (OptionHookScope.field(it.thisObject, "msgDotView") as? View)?.visibility = View.GONE
             }
         }
-        if (!scope.enabled(FeatureOptions.NAV_ENABLED) && "bottom_navigation_bar" !in dots) return
+        val customizeTabs = scope.enabled(FeatureOptions.NAV_ENABLED)
+        val hideBadges = "bottom_navigation_bar" in dots
+        if (!customizeTabs && !hideBadges) return
         val markers = listOf(
             "Icon tab provider return null when index in [0, tab count).", "tabLayout",
             "BOTTOM_TAB_OPERATION_RED_DOT_"
         )
         val methods = scope.find(methodStrings = markers)
+        fun tabId(name: String) = scope.context.resources.getIdentifier(name, "id", OptionHookScope.HOST)
+        val titleId = tabId("view_tab_title_title")
+        val iconId = tabId("view_tab_title_icon")
+        val animationId = tabId("view_tab_pag_view")
+        // 未读数和运营角标使用 QDUITagView。只匹配底栏资源，不改消息计数或其他页面的标签。
+        val badgeIds = if (hideBadges) {
+            listOf("dotImg", "tagView", "operationRedDot").map(::tabId).filter { it != 0 }.toSet()
+        } else emptySet()
         scope.after("底部导航", methods) { param ->
             val root = HookSupport.fieldsOfType(param.thisObject, LinearLayout::class.java)
                 .filterIsInstance<LinearLayout>().firstOrNull() ?: return@after
-            val views = OptionHookScope.views(root)
-            if ("bottom_navigation_bar" in dots) {
-                val dotClass = scope.clazz(dotName)
-                if (dotClass != null) views.filter { dotClass.isInstance(it) }.forEach { it.visibility = View.GONE }
-            }
-            val labels = views.filterIsInstance<TextView>().filter {
-                val title = it.text.toString().trim()
-                val slot = (it.parent as? View)?.parent as? View
-                title.isNotBlank() && title.any(Char::isLetter) && !title.contains("回到顶部") &&
-                    title.length <= 20 && slot?.parent === root
-            }
-            val names = labels.map { it.text.toString().trim() }.filter(MeTabOptions::validName).toSet()
-            if (scope.enabled(FeatureOptions.NAV_ENABLED)) {
-                report(scope, names)
-                val hidden = scope.selected(FeatureOptions.NAV_HIDDEN)
-                labels.filter { it.text.toString().trim() in hidden }.forEach {
-                    ((it.parent as? View)?.parent as? View)?.visibility = View.GONE
+            val hidden = if (customizeTabs) scope.selected(FeatureOptions.NAV_HIDDEN) else emptySet()
+            val names = linkedSetOf<String>()
+            for (index in 0 until root.childCount) {
+                val slot = root.getChildAt(index)
+                for (id in badgeIds) slot.findViewById<View>(id)?.visibility = View.GONE
+                if (!customizeTabs) continue
+                val label = slot.findViewById<View>(titleId)
+                val title = when {
+                    label is TextView -> label.text.toString().trim()
+                    // 活动使用独立的纯图布局，图片、文案和位置会随运营配置变化。
+                    titleId != 0 && label == null && slot.findViewById<View>(iconId) != null &&
+                        slot.findViewById<View>(animationId) != null -> "活动"
+                    else -> continue
                 }
+                if (!MeTabOptions.validName(title) || title.contains("回到顶部")) continue
+                names.add(title)
+                if (title in hidden) slot.visibility = View.GONE
             }
+            if (customizeTabs) report(scope, names)
         }
     }
 

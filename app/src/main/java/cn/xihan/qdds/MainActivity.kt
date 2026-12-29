@@ -13,7 +13,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.preference.EditTextPreference
 import androidx.preference.MultiSelectListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceGroup
@@ -24,9 +23,6 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
-import com.google.android.material.R as MaterialR
 
 /** 独立 MD3 设置入口。XML 仍是偏好键、默认值和静态选项的唯一来源。 */
 class MainActivity : AppCompatActivity() {
@@ -146,9 +142,6 @@ class MainActivity : AppCompatActivity() {
                         preference.isChecked = checked
                         showSavedMessage()
                     }
-                    is EditTextPreference -> ui.navigationRow(preference.title ?: "", preference.text) {
-                        showPackageDialog(preference)
-                    }
                     else -> ui.navigationRow(preference.title ?: "") { openPreference(preference) }
                 }
                 rows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -232,42 +225,6 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.help_title)
             .setMessage(R.string.help_message)
             .setPositiveButton(R.string.action_understood, null).show()
-    }
-
-    private fun showPackageDialog(preference: EditTextPreference) {
-        val input = TextInputEditText(this).apply {
-            setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setText(preference.text)
-        }
-        val field = TextInputLayout(this, null, MaterialR.attr.textInputOutlinedStyle).apply {
-            hint = getString(R.string.package_hint)
-            addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        val container = ui.column().apply {
-            setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0)
-            addView(field)
-        }
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(preference.title)
-            .setView(container)
-            .setNegativeButton(R.string.action_cancel, null)
-            .setPositiveButton(R.string.action_save, null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val value = input.text?.toString().orEmpty().trim()
-                if (!value.matches(Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+"))) {
-                    field.error = getString(R.string.package_error)
-                } else {
-                    preference.text = value
-                    homePosition = home?.scrollY ?: homePosition
-                    dialog.dismiss()
-                    showHome()
-                    showSavedMessage()
-                }
-            }
-        }
-        dialog.show()
     }
 
     private fun hideKeyboard() {

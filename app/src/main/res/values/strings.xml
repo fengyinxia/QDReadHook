@@ -2,7 +2,6 @@
     <string name="app_name">起点轻读</string>
     <string name="main_title">主要</string>
     <string name="header">功能</string>
-    <string name="packageName">包名设置</string>
     <string name="sw_autosignin">自动签到</string>
     <string name="sw_reward_ad">免广告领取奖励</string>
     <string name="sw_me_tab_options">自定义我 Tab 选项</string>
@@ -34,7 +33,6 @@
     <string name="title_member_background">会员卡专属背景</string>
     <string name="title_ads">广告屏蔽</string>
     <string name="title_intercept">拦截选项</string>
-    <string name="title_package">宿主包名</string>
     <string name="enable_customization">启用自定义</string>
     <string name="action_help">帮助</string>
     <string name="action_back">返回</string>
@@ -74,6 +72,4 @@
     <string name="empty_search">没有匹配的项目</string>
     <string name="gdt_warning_title">开启 GDT 广告拦截？</string>
     <string name="gdt_warning_message">这会停用广点通初始化，可能影响原生视频奖励的回退流程。是否将此项加入待保存的选择？</string>
-    <string name="package_hint">应用包名</string>
-    <string name="package_error">请输入有效的应用包名</string>
 </resources>

@@ -43,11 +43,18 @@ internal object RewardAdHook {
 
         // R8 会将奖励插件重打包到 bf 等包，不能按宿主包名限制搜索。
         // 字符串、完整签名及父类关系共同限定匹配范围。
-        val rewards = scope.find(
-            classStrings = listOf("execCallback", "callbackId", "status"),
-            params = listOf("int", "java.lang.String", REWARD_CONFIG, "java.lang.String"),
-            returns = "void"
-        ).filter { callback.declaringClass.isAssignableFrom(it.declaringClass) }
+        // 7.9.428 为 (int, String, RewardVideoConfig, String)，7.9.490 追加 rewardRequestInfo 变为 5 参。
+        val rewards = (
+            scope.find(
+                classStrings = listOf("execCallback", "callbackId", "status"),
+                params = listOf("int", "java.lang.String", REWARD_CONFIG, "java.lang.String"),
+                returns = "void"
+            ) + scope.find(
+                classStrings = listOf("execCallback", "callbackId", "status"),
+                params = listOf("int", "java.lang.String", REWARD_CONFIG, "java.lang.String", "java.lang.String"),
+                returns = "void"
+            )
+            ).distinct().filter { callback.declaringClass.isAssignableFrom(it.declaringClass) }
         HookSupport.log(FEATURE, "奖励入口候选=${rewards.size}")
         if (rewards.isEmpty()) return false
 

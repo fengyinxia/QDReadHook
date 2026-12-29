@@ -6,19 +6,19 @@
 
 起点阅读 Xposed / LSPosed 增强模块：签到与奖励辅助、界面定制、内容净化，内置 Material You 设置页，全部功能按需开关。
 
-> ⚠️ 当前适配起点 **7.9.428 / 1706**。宿主版本更新后需重新核对混淆类与方法签名，部分功能可能失效。
+> ⚠️ 当前适配起点 **7.9.490 / 2046**（部分逻辑兼容 7.9.428 / 1706）。宿主版本更新后需重新核对混淆类与方法签名，部分功能可能失效。
 
 ![截图](Screenshots/1.jpg)
 
 ## ✨ 功能
 
-- **自动操作** — 自动签到、免广告领取奖励辅助（DexKit 定位，带失败回退）
-- **页面定制** — 「我」Tab 菜单、底部导航、主页选项、搜索分组，自由隐藏不需要的入口
+- **自动操作** — 自动签到、免广告领取奖励辅助（DexKit 定位，带失败回退；开启「免广告领取奖励」时自动附带福利页版本回退，宿主 ≥ 1917 生效）
+- **页面定制** — 「我」Tab 菜单、底部导航、主页/书架选项（含书架-猜你喜欢）、搜索选项（含 AI 找书、搜索栏猜你想搜），自由隐藏不需要的入口
 - **阅读体验** — 章评原图入口、图片地址弹框、音频导出 / 复制地址、评论复制、章末模块隐藏、会员卡背景展示调整
 - **内容净化** — 小红点去除、11 项广告拦截、15 项拦截选项
-- **高级设置** — 自定义宿主包名，多选项目按需启用
+- **高级设置** — 拦截选项按需勾选（宿主包名已固定为 `com.qidian.QDReader`）
 
-新功能默认关闭，需在设置页手动开启。
+模块已声明 `xposedscope`（推荐应用包含起点读书）。所有新增功能默认关闭，需在设置页手动开启。
 
 ## 📦 安装与使用
 
@@ -46,6 +46,8 @@
 
 产物位于 `app/build/outputs/apk/debug/app-debug.apk`。SDK 路径在 `local.properties`，私有签名配置在 `keystore.properties`（不存在时使用标准 Debug 签名）。
 
+正式发布：`git tag v1.0.2 && git push origin v1.0.2`。推送 `v*` 标签会触发 `.github/workflows/release.yml`，在 JDK 21 下使用 Secrets 中的正式签名执行 `:app:assembleRelease`，并自动上传 APK 到对应 GitHub Release。tag 名应与根 `build.gradle` 中的 `appVersionName` 保持一致。
+
 ## 📁 项目结构
 
 ```
@@ -57,11 +59,18 @@ app/src/main/java/cn/xihan/qdds/
 ├── MeTabCatalogProvider.kt # 受限菜单目录上报
 └── hooks/                  # 按功能划分的 Hook 实现
     ├── AdBlockHook.kt          # 广告拦截
+    ├── AdditionalFeatureHooks.kt # 界面与净化类 Hook 汇总安装
     ├── AutoSignHook.kt         # 自动签到
     ├── ChapterCommentHook.kt   # 章评增强
     ├── ChapterEndHook.kt       # 章末模块隐藏
-    ├── HomeSearchHook.kt       # 主页 / 搜索定制
+    ├── HomeSearchHook.kt       # 主页 / 书架 / 搜索定制（含书架-猜你喜欢）
     ├── InterceptHook.kt        # 通用拦截
+    ├── NavigationHook.kt       # 小红点与底部导航
+    ├── MeTabHook.kt            # 我 Tab 自定义
+    ├── MemberBackgroundHook.kt # 会员卡背景
+    ├── RewardAdHook.kt         # 免广告领取奖励辅助
+    ├── WelfareLegacyHook.kt    # 福利中心 jssdk.versionCode 临时回退
+    ├── OptionHookScope.kt      # Hook 作用域与定位/安装封装
     ├── HookStartup.kt          # 启动期安装（后台 DexKit，防 ANR）
     ├── HookMethodCache.kt      # 方法定位缓存
     └── HookSupport.kt          # 安全日志与工具
@@ -74,11 +83,16 @@ app/src/main/java/cn/xihan/qdds/
 - 方法缓存存于宿主私有目录，校验宿主版本、APK 身份与规则版本，失效后自动后台补查。
 - 菜单隐藏仅交换菜单标题，不触碰账户信息与未读计数；宿主无法改写设置与隐藏名单。
 - 章评音频导出至 `Music/QDReader`（Android 10+ 走 MediaStore）。
+- 「免广告领取奖励」会 Hook 旧 `showRewardVideo` 奖励回调并关闭相关广告 Activity；回调分发成功仅说明前端收到回调，不代表服务端已发奖到账。`GDT` 广告拦截可能影响原生视频奖励流程。
+- 「WelfareLegacyHook」跟随「免广告领取奖励」开关、仅在宿主版本码 ≥ 1917 时安装：同时 Hook `QDBrowserFragment` 与 `QDBrowserProxyFragment` 的 `onPageFinished(String)`，仅在当前页面匹配 `/new/welfareCenter` 路由或标题为「福利中心」时把 `window.jssdk.versionCode` 改为 `'1706'`，不改 UA、`clientVersion` 或能力表；页面销毁或跳走后不影响其他 H5。多段连看广告（`showRewardMultiVideo`）与阅读页原生福利任务不走该单次广告链，不在覆盖范围内。
 
 ## ❓ 常见问题
 
 **功能开了没效果？**
 确认模块已在 LSPosed 启用、起点在作用域内，且修改设置后重启了起点。宿主版本不在适配范围内时，部分 Hook 会静默失效。
+
+**免广告开启后某些任务仍弹出真实广告？**
+福利页多段连看广告（`showRewardMultiVideo`）是独立的阶梯解锁组件，不走 `showRewardVideo` 单次广告入口，免广告版本回退不覆盖它。
 
 **首次启动后部分拦截没生效？**
 首次无缓存时，启动期拦截可能赶不上本次调用，属预期行为；后台定位完成后重启即可。

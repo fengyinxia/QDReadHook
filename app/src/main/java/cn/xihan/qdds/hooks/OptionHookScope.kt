@@ -155,7 +155,7 @@ internal class OptionHookScope(val context: Context, val prefs: XSharedPreferenc
     companion object {
         const val HOST = "com.qidian.QDReader"
         fun safeMediaPath(file: java.io.File): Boolean {
-            val parts = file.canonicalPath.split('/')
+            val parts = file.canonicalPath.split(java.io.File.separatorChar)
             if (parts.any { it.equals("secrets", true) }) return false
             val name = file.canonicalFile.name
             if (name.equals("auth.json", true) || name.equals("trust.json", true)) return false

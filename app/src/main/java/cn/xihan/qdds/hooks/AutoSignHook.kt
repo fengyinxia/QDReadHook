@@ -6,15 +6,15 @@ import android.widget.TextView
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
-import java.util.WeakHashMap
+import java.util.Calendar
 import kotlin.random.Random
 
 /** 新版按 binding 中的控件类型定位，旧版保留原有的两套签到布局。 */
 internal object AutoSignHook {
     private const val FEATURE = "自动签到"
-    private val scheduled = WeakHashMap<View, Long>()
+    private var lastClick: Long? = null
 
-    fun install(classLoader: ClassLoader) {
+    fun install(classLoader: ClassLoader, versionCode: Int) {
         HookSupport.attempt(FEATURE) {
             val modernClass = XposedHelpers.findClassIfExists(
                 "com.qidian.QDReader.ui.modules.bookshelf.view.BookShelfCheckInView",
@@ -24,19 +24,31 @@ internal object AutoSignHook {
                 it.name == "updateCheckIn" && it.parameterTypes.size == 2
             }.orEmpty()
             if (methods.isNotEmpty()) {
+                val signedToday = dailyCheck(classLoader, versionCode)
                 val buttonClass = XposedHelpers.findClass(
                     "com.qd.ui.component.widget.QDUIButton", classLoader
                 )
                 methods.forEach { method ->
                     XposedBridge.hookMethod(method, object : XC_MethodHook() {
                         override fun afterHookedMethod(param: MethodHookParam) {
-                            if (param.hasThrowable()) return
+                            // 签到请求返回后，宿主会用 true 再刷新一次按钮。
+                            if (param.hasThrowable() || param.args[1] == true) return
+                            val data = param.args[0] ?: return
+                            val view = param.thisObject
                             HookSupport.attempt(FEATURE) signAction@{
-                                val binding = XposedHelpers.getObjectField(param.thisObject, "binding")
+                                val activity = XposedHelpers.getObjectField(view, "mActivity") ?: return@signAction
+                                val binding = XposedHelpers.getObjectField(view, "binding")
                                     ?: return@signAction
                                 HookSupport.fieldsOfType(binding, buttonClass).filterIsInstance<View>()
                                     .forEach { button ->
-                                        schedule(button) { hasSignText(button) }
+                                        schedule(button) {
+                                            // 未登录也可能显示“签到”，切换账号或刷新后丢弃旧任务。
+                                            XposedHelpers.getObjectField(view, "checkInData") === data &&
+                                                XposedHelpers.callMethod(data, "getHasCheckIn") == 0 &&
+                                                XposedHelpers.callMethod(data, "getBtnTypeV2") != 6 &&
+                                                hasSignText(button) && XposedHelpers.callMethod(activity, "isLogin") == true &&
+                                                !signedToday()
+                                        }
                                     }
                             }
                         }
@@ -56,6 +68,33 @@ internal object AutoSignHook {
         }
     }
 
+    private fun dailyCheck(loader: ClassLoader, versionCode: Int): () -> Boolean {
+        // 仅这两个版本核实过混淆名，其他版本仍按书架返回的状态判断。
+        if (versionCode != 1706 && versionCode != 2046) return { false }
+        var signedToday: () -> Boolean = { false }
+        HookSupport.attempt(FEATURE) {
+            val type = XposedHelpers.findClass("com.qidian.QDReader.component.manager.n", loader)
+            val instance = type.getDeclaredMethod("m")
+            val signed = type.getDeclaredMethod("q")
+            val startOfDay = type.getDeclaredMethod("n")
+            check(instance.returnType == type && signed.returnType == Boolean::class.javaPrimitiveType &&
+                startOfDay.returnType == Long::class.javaPrimitiveType)
+            signedToday = { signed.invoke(instance.invoke(null)) == true }
+            // 宿主用 Calendar.HOUR 清零，下午得到的是中午，导致上午的签到被判过期。
+            XposedBridge.hookMethod(startOfDay, object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val time = param.result as? Long ?: return
+                    val day = Calendar.getInstance().apply { timeInMillis = time }
+                    if (day.get(Calendar.HOUR_OF_DAY) == 12) {
+                        day.set(Calendar.HOUR_OF_DAY, 0)
+                        param.result = day.timeInMillis
+                    }
+                }
+            })
+        }
+        return signedToday
+    }
+
     private fun hasSignText(button: Any): Boolean {
         return HookSupport.fieldsOfType(button, TextView::class.java)
             .filterIsInstance<TextView>().any { it.text.toString() == "签到" }
@@ -63,20 +102,15 @@ internal object AutoSignHook {
 
     private fun schedule(button: View, isUnsigned: () -> Boolean) {
         if (!isUnsigned()) return
-        synchronized(scheduled) {
-            val now = SystemClock.elapsedRealtime()
-            val last = scheduled[button]
-            if (last != null && now - last < 10_000) return
-            scheduled[button] = now
-        }
-        val posted = button.postDelayed({
+        button.postDelayed({
             HookSupport.attempt(FEATURE) {
-                if (button.windowToken != null && button.isShown && button.isEnabled && isUnsigned()) {
-                    button.performClick()
-                }
+                // 点击在主线程串行执行，多个书架实例共享短暂的请求冷却期。
+                val now = SystemClock.elapsedRealtime()
+                if (lastClick?.let { now - it < 10_000 } == true) return@attempt
+                if (button.windowToken == null || !button.isShown || !button.isEnabled || !isUnsigned()) return@attempt
+                if (button.performClick()) lastClick = now
             }
         }, Random.nextLong(50, 550))
-        if (!posted) synchronized(scheduled) { scheduled.remove(button) }
     }
 
     private fun installLegacy(classLoader: ClassLoader, useOldLayout: Boolean): Int {

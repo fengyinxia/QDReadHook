@@ -31,7 +31,7 @@ class HookEntry : IYukiHookXposedInit {
     }
 
     override fun onHook() = YukiHookAPI.encase {
-        loadApp(name = prefs.getString("packageName").ifBlank { "com.qidian.QDReader" }) {
+        loadApp(name = "com.qidian.QDReader") {
             // 与新版模块一致：此时 Application 已 attach，宿主 ClassLoader 已就绪。
             XposedHelpers.findAndHookMethod(
                 Instrumentation::class.java, "callApplicationOnCreate", Application::class.java,
@@ -57,7 +57,7 @@ class HookEntry : IYukiHookXposedInit {
                             HookSupport.log(
                                 "初始化", "宿主版本=$versionCode，自动签到=$autoSign，免广告奖励=$rewardAd"
                             )
-                            if (autoSign) AutoSignHook.install(application.classLoader)
+                            if (autoSign) AutoSignHook.install(application.classLoader, versionCode)
                             MeTabHook.install(application, settings)
                             HookStartup.install(application, settings, rewardAd)
                         }

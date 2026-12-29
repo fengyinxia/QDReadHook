@@ -23,6 +23,7 @@ internal object ChapterCommentHook {
     private const val IMAGE_DIALOG = "read_chapter_comment_image_long_click_save_original_image_dialog"
     private const val AUDIO = "read_chapter_comment_audio_export_dialog"
     private const val COPY = "read_chapter_comment_comment_long_click_copy"
+    private val temporaryAudioName = Regex("[0-9]{13}temp")
     private val exporter by lazy { Executors.newSingleThreadExecutor { r ->
         Thread(r, "QD-Audio-Export").apply { isDaemon = true }
     } }
@@ -74,10 +75,10 @@ internal object ChapterCommentHook {
                 }?.setOnLongClickListener { view ->
                     val values = HookSupport.fieldsOfType(holder, String::class.java).filterIsInstance<String>()
                     val file = values.firstNotNullOfOrNull { candidate ->
-                        runCatching { File(candidate).takeIf { cachedAudioPath(view.context, it) } }.getOrNull()
+                        runCatching { File(candidate).takeIf { cachedAudioPath(view.context, it) && it.isFile } }.getOrNull()
                     }
                     val url = values.firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
-                    if (file == null || !file.isFile) {
+                    if (file == null) {
                         Toast.makeText(view.context, "音频文件不存在，请先播放或下载", Toast.LENGTH_SHORT).show()
                     } else {
                         val input = EditText(view.context).apply {
@@ -112,9 +113,18 @@ internal object ChapterCommentHook {
 
     private fun cachedAudioPath(context: Context, file: File): Boolean {
         if (!file.isAbsolute || !OptionHookScope.safeMediaPath(file)) return false
+        val canonical = file.canonicalFile
+        // VoicePlayerView 使用 audio/<毫秒时间戳>temp，导出时仍按文件头判断音频格式。
+        if (temporaryAudioName.matches(canonical.name)) {
+            val directory = canonical.parentFile ?: return false
+            if (directory.name != "audio") return false
+            val roots = listOfNotNull(context.getExternalFilesDir(null), context.filesDir,
+                Environment.getExternalStorageDirectory())
+            return roots.any { directory == File(it, "QDReader/audio").canonicalFile }
+        }
         val extensions = setOf("mp3", "m4a", "aac", "ogg", "wav", "amr", "opus")
-        if (file.extension.lowercase() !in extensions && !file.name.contains("audio", true)) return false
-        val path = file.canonicalPath
+        if (canonical.extension.lowercase() !in extensions && !canonical.name.contains("audio", true)) return false
+        val path = canonical.path
         val roots = listOfNotNull(context.cacheDir, context.externalCacheDir, context.getExternalFilesDir(null)) +
             listOf(File(context.filesDir, "temp_audio"), File(Environment.getExternalStorageDirectory(), "QDReader"))
         return roots.any { path.startsWith(it.canonicalPath + File.separator) }

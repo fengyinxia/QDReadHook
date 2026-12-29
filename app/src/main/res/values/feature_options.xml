@@ -1,4 +1,7 @@
 <resources>
+    <string-array name="xposedscope">
+        <item>com.qidian.QDReader</item>
+    </string-array>
     <string-array name="ad_entries">
         <item>闪屏广告</item>
         <item>GDT广告</item>
@@ -33,7 +36,7 @@
         <item>检测更新</item>
         <item>自动跳转精选</item>
         <item>通知权限弹框</item>
-        <item>部分环境检测</item>
+        <item>设备信息上报</item>
         <item>阅读页水印</item>
         <item>青少年模式弹框</item>
         <item>青少年模式请求</item>
@@ -91,11 +94,13 @@
         <item>主页-顶部宝箱提示</item>
         <item>书架-每日导读</item>
         <item>书架-顶部标题</item>
+        <item>书架-猜你喜欢</item>
     </string-array>
     <string-array name="home_values">
         <item>home_top_box_tip</item>
         <item>book_shelf_daily_recommend</item>
         <item>book_shelf_top_title</item>
+        <item>book_shelf_guess_you_like</item>
     </string-array>
     <string-array name="red_dot_entries">
         <item>部分小红点</item>
@@ -112,11 +117,15 @@
         <item>搜索发现</item>
         <item>搜索排行榜</item>
         <item>为你推荐</item>
+        <item>AI 找书</item>
+        <item>猜你想搜（搜索栏）</item>
     </string-array>
     <string-array name="search_values">
         <item>1</item>
         <item>2</item>
         <item>3</item>
         <item>4</item>
+        <item>5</item>
+        <item>search_bar_suggestions</item>
     </string-array>
 </resources>

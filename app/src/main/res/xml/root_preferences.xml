@@ -42,7 +42,5 @@
     <PreferenceCategory app:title="@string/group_advanced">
         <MultiSelectListPreference app:key="interceptOptions" app:title="@string/title_intercept"
             app:entries="@array/intercept_entries" app:entryValues="@array/intercept_values" />
-        <EditTextPreference app:defaultValue="com.qidian.QDReader" app:key="packageName"
-            app:title="@string/title_package" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 </PreferenceScreen>

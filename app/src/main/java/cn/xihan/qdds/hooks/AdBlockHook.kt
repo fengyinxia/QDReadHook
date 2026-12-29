@@ -68,7 +68,7 @@ internal object AdBlockHook {
                 "read_last_page_middle_ad" -> {
                     val legacy = scope.methods("$host.ui.activity.BookLastPageNewActivity", "updateADView", 2)
                         .filter { it.returnType == Void.TYPE }
-                    val methods = legacy.ifEmpty {
+                    val header = legacy.ifEmpty {
                         // 混淆方法 q：末页专属广告位 + 完整绑定签名，保留书籍信息/推荐等其它头部内容。
                         scope.find(methodStrings = listOf("newlastpage"),
                             params = listOf("$host.databinding.ItemLastPageHeadBinding", "$host.repository.entity.BookLastPage"),
@@ -76,19 +76,40 @@ internal object AdBlockHook {
                                 it.declaringClass.name == "$host.ui.viewholder.lastpage.HeadViewHolder"
                             }
                     }
+                    // 7.9.490 末页广告移至 BookLastPageView（7.9.428 为 f1、7.9.490 为 w1），仅触发 AdView 加载。
+                    val viewLoaders = scope.find(methodStrings = listOf("newlastpage", "android_comic_last"),
+                        returns = "void").filter {
+                            it.declaringClass.name == "$host.ui.view.BookLastPageView" && it.parameterTypes.isEmpty()
+                        }
+                    val methods = (header + viewLoaders).distinct()
                     scope.before(option, methods) { param ->
                         if (param.method.declaringClass.name == "$host.ui.viewholder.lastpage.HeadViewHolder") {
                             (OptionHookScope.field(param.args[0], "judian") as? android.view.View)?.visibility = android.view.View.GONE
+                        } else {
+                            val adViewClass = scope.clazz("$host.ui.view.AdView")
+                            if (adViewClass != null) {
+                                HookSupport.fieldsOfType(param.thisObject, adViewClass).filterIsInstance<android.view.View>()
+                                    .forEach { it.visibility = android.view.View.GONE }
+                            }
                         }
                         param.result = null
                         HookSupport.log(option, "已拦截末页中间广告加载")
                     }
                 }
-                "read_last_page_dialog_ad" -> scope.skip(option,
-                    scope.clazz("$host.bll.manager.QDBKTManager")?.declaredMethods?.filter {
-                        it.parameterTypes.size == 5 &&
-                            (it.returnType == Void.TYPE || it.returnType.name == "kotlin.Unit")
-                    }.orEmpty())
+                "read_last_page_dialog_ad" -> {
+                    val manager = "$host.bll.manager.QDBKTManager"
+                    val signature = listOf("$host.ui.activity.BaseActivity", "java.lang.String",
+                        "long", "long", "$manager\$search")
+                    // V4 末尾多一个 String。排除合成回调，在发起弹框任务前按广告位过滤。
+                    val methods = scope.clazz(manager)?.declaredMethods?.filter { method ->
+                        val types = method.parameterTypes.map { it.name }
+                        method.returnType == Void.TYPE && !method.isSynthetic &&
+                            (types == signature || types == signature + "java.lang.String")
+                    }.orEmpty()
+                    scope.before(option, methods) { param ->
+                        if (param.args[1] == "POPUP_BOOKEND") param.result = null
+                    }
+                }
             }
         } }
     }

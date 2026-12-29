@@ -22,10 +22,8 @@ class MeTabCatalogProvider : ContentProvider() {
         val prefs = ctx.getSharedPreferences(
             "${BuildConfig.APPLICATION_ID}_preferences", Context.MODE_WORLD_READABLE
         )
-        val target = prefs.getString("packageName", "com.qidian.QDReader")
-            .orEmpty().ifBlank { "com.qidian.QDReader" }
         // callingPackage 由 Android 验证归属，不信任 Bundle 中声称的包名。
-        if (callingPackage != target) throw SecurityException("Unexpected catalog caller")
+        if (callingPackage != "com.qidian.QDReader") throw SecurityException("Unexpected catalog caller")
 
         val supplied = extras?.getStringArrayList(MeTabOptions.ITEMS_KEY).orEmpty()
         require(supplied.size <= MeTabOptions.MAX_ITEMS)
