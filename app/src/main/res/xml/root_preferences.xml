@@ -27,8 +27,7 @@
         <PreferenceScreen app:key="screen_chapter_end" app:title="@string/title_chapter_end">
             <SwitchPreferenceCompat app:defaultValue="false" app:key="isEnableCustomizeChapterEnd"
                 app:title="@string/enable_customization" />
-            <MultiSelectListPreference app:key="chapterEndOptions" app:title="@string/chapter_end_options"
-                app:entries="@array/chapter_end_entries" app:entryValues="@array/chapter_end_values" />
+            <MultiSelectListPreference app:key="chapterEndOptions" app:title="@string/chapter_end_options" />
         </PreferenceScreen>
         <SwitchPreferenceCompat app:defaultValue="false" app:key="isEnableMemberCardBackground"
             app:title="@string/title_member_background" />

@@ -14,7 +14,7 @@
 
 - **自动操作** — 自动签到、免广告领取奖励辅助（DexKit 定位，带失败回退；开启「免广告领取奖励」时自动附带福利页版本回退，宿主 ≥ 1917 生效）
 - **页面定制** — 「我」Tab 菜单、底部导航、主页/书架选项（含书架-猜你喜欢）、搜索选项（含 AI 找书、搜索栏猜你想搜），自由隐藏不需要的入口
-- **阅读体验** — 章评原图入口、图片地址弹框、音频导出 / 复制地址、评论复制、章末模块隐藏、会员卡背景展示调整
+- **阅读体验** — 章评原图入口、图片地址弹框、音频导出 / 复制地址、评论复制、章末组件动态发现与隐藏、会员卡背景展示调整
 - **内容净化** — 小红点去除、11 项广告拦截、15 项拦截选项
 - **高级设置** — 拦截选项按需勾选（宿主包名已固定为 `com.qidian.QDReader`）
 
@@ -26,7 +26,8 @@
 2. 在 LSPosed 中启用模块，并将起点阅读加入作用域。
 3. 打开「起点轻读」设置页，按需开启功能。
 4. 「我」Tab 与底部导航：先由起点上报菜单目录，再在子页勾选隐藏项（导航目录需开启自定义底部导航并重启起点）。
-5. 多选页点击「保存」后生效；修改设置后手动重启起点。
+5. 在起点翻到章节末尾，模块会自动记录遇到的章末组件。回到「章末」开启自定义，勾选要隐藏的项目。
+6. 在多选页点击「保存」，再手动重启起点使设置生效。
 
 > **注意：GDT 广告拦截会停用广点通初始化，可能影响原生视频奖励回退，默认不勾选。**
 
@@ -46,7 +47,7 @@
 
 产物位于 `app/build/outputs/apk/debug/app-debug.apk`。SDK 路径在 `local.properties`，私有签名配置在 `keystore.properties`（不存在时使用标准 Debug 签名）。
 
-正式发布：`git tag v1.0.2 && git push origin v1.0.2`。推送 `v*` 标签会触发 `.github/workflows/release.yml`，在 JDK 21 下使用 Secrets 中的正式签名执行 `:app:assembleRelease`，自动汇总上一标签以来的提交生成更新日志，并将 APK 与更新日志发布到对应 GitHub Release。tag 名应与根 `build.gradle` 中的 `appVersionName` 保持一致。
+正式发布时，按根 `build.gradle` 中的 `appVersionName` 创建并推送同名的 `v*` 标签，例如 `v1.0.3`。`.github/workflows/release.yml` 会在 JDK 21 下使用 Secrets 中的正式签名执行 `:app:assembleRelease`，自动汇总上一标签以来的提交，并将 APK 与更新日志发布到对应的 GitHub Release。
 
 ## 📁 项目结构
 
@@ -62,7 +63,8 @@ app/src/main/java/cn/xihan/qdds/
     ├── AdditionalFeatureHooks.kt # 界面与净化类 Hook 汇总安装
     ├── AutoSignHook.kt         # 自动签到
     ├── ChapterCommentHook.kt   # 章评增强
-    ├── ChapterEndHook.kt       # 章末模块隐藏
+    ├── ChapterEndHook.kt       # 章末组件动态发现与隐藏
+    ├── CatalogReporter.kt      # 后台同步新增的菜单和章末组件
     ├── HomeSearchHook.kt       # 主页 / 书架 / 搜索定制（含书架-猜你喜欢）
     ├── InterceptHook.kt        # 通用拦截
     ├── NavigationHook.kt       # 小红点与底部导航

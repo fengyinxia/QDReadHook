@@ -2,7 +2,7 @@ package cn.xihan.qdds
 
 import android.net.Uri
 
-/** 独立设置页与宿主仅交换菜单标题，不交换账户信息。 */
+/** 目录仅包含菜单标题和章末组件标识。 */
 internal object MeTabOptions {
     const val ENABLED_KEY = "isEnableCustomizeMeTab"
     const val HIDDEN_KEY = "hiddenMeTabItems"

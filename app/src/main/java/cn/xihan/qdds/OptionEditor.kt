@@ -33,11 +33,14 @@ internal class OptionEditor(
     var enabled = restored?.getBoolean("enabled", initialEnabled) ?: initialEnabled
         private set
     private var query = restored?.getString("query").orEmpty()
-    private val catalogKey = when (preference.key) {
+    val catalogKey = when (preference.key) {
         MeTabOptions.HIDDEN_KEY -> MeTabOptions.CATALOG_KEY
         FeatureOptions.NAV_HIDDEN -> FeatureOptions.NAV_CATALOG
+        FeatureOptions.END_OPTIONS -> FeatureOptions.END_CATALOG
         else -> null
     }
+    private val titles = preference.entryValues.orEmpty().zip(preference.entries.orEmpty())
+        .associate { (value, title) -> value.toString() to displayTitle(title.toString()) }
     private val list = RecyclerView(activity).apply {
         layoutManager = LinearLayoutManager(activity)
         clipToPadding = false
@@ -126,16 +129,11 @@ internal class OptionEditor(
 
     private fun refreshRows() {
         val catalog = catalogKey?.let { activity.settings.getStringSet(it, emptySet()).orEmpty().toSet() }
-        val choices = if (catalog != null) {
-            catalog.sorted().map { Choice(it, it, R.string.section_options) } +
-                (selected - catalog).sorted().map { Choice(it, it, R.string.section_saved) }
-        } else {
-            preference.entryValues.orEmpty().zip(preference.entries.orEmpty()).map { (value, title) ->
-                Choice(value.toString(), displayTitle(title.toString()), groupFor(value.toString()))
-            } + (selected - preference.entryValues.orEmpty().map { it.toString() }.toSet()).sorted().map {
-                // 未知旧值保留并提供显式取消入口，不在保存时悄悄丢弃。
-                Choice(it, it, R.string.section_saved)
-            }
+        val available = catalog?.sorted() ?: titles.keys
+        val choices = available.mapTo(mutableListOf()) { Choice(it, titleFor(it), groupFor(it)) }
+        // 章末只展示实际发现的组件。未遇到的旧勾选仍保留在 selected 中。
+        if (catalogKey != FeatureOptions.END_CATALOG) {
+            (selected - available).sorted().mapTo(choices) { Choice(it, titleFor(it), R.string.section_saved) }
         }
         rows.clear()
         if (catalog != null && catalog.isEmpty()) rows += Row.CatalogEmpty
@@ -150,9 +148,21 @@ internal class OptionEditor(
         adapter.notifyDataSetChanged()
     }
 
+    private fun titleFor(value: String): String {
+        if (catalogKey != FeatureOptions.END_CATALOG) return titles[value] ?: value
+        val label = activity.resources.getIdentifier(value, "string", activity.packageName)
+        if (label != 0) return activity.getString(label)
+        return when {
+            value.startsWith(FeatureOptions.END_TYPE_PREFIX) -> activity.getString(
+                R.string.chapter_end_type, value.removePrefix(FeatureOptions.END_TYPE_PREFIX))
+            value.startsWith(FeatureOptions.END_MODULE_PREFIX) -> activity.getString(
+                R.string.chapter_end_module, value.removePrefix(FeatureOptions.END_MODULE_PREFIX))
+            else -> value
+        }
+    }
+
     private fun displayTitle(title: String): String = when (preference.key) {
         FeatureOptions.COMMENTS -> title.removePrefix("阅读页-章评")
-        FeatureOptions.END_OPTIONS -> title.removePrefix("阅读页-章末")
         FeatureOptions.ADS -> title.removePrefix("主页-").removePrefix("我-").removePrefix("阅读页-")
         else -> title
     }
@@ -245,7 +255,11 @@ internal class OptionEditor(
         private fun emptyCatalog(): View = ui.card(ui.column().apply {
             setPadding(ui.dp(16), ui.dp(20), ui.dp(16), ui.dp(12))
             addView(ui.label(activity.getString(R.string.empty_catalog_title), MaterialR.style.TextAppearance_Material3_TitleMedium))
-            val guidance = if (preference.key == MeTabOptions.HIDDEN_KEY) R.string.empty_me_catalog else R.string.empty_navigation_catalog
+            val guidance = when (preference.key) {
+                MeTabOptions.HIDDEN_KEY -> R.string.empty_me_catalog
+                FeatureOptions.END_OPTIONS -> R.string.empty_chapter_end_catalog
+                else -> R.string.empty_navigation_catalog
+            }
             addView(ui.label(activity.getString(guidance), MaterialR.style.TextAppearance_Material3_BodyMedium).apply {
                 setPadding(0, ui.dp(8), 0, ui.dp(12))
                 setTextColor(ui.color(MaterialR.attr.colorOnSurfaceVariant))

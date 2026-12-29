@@ -1,19 +1,12 @@
 package cn.xihan.qdds.hooks
 
-import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import cn.xihan.qdds.FeatureOptions
 import cn.xihan.qdds.MeTabOptions
-import java.util.concurrent.Executors
 
 internal object NavigationHook {
-    private var reported: Set<String> = emptySet()
-    private val reporter by lazy { Executors.newSingleThreadExecutor { r ->
-        Thread(r, "QD-Navigation-Catalog").apply { isDaemon = true }
-    } }
-
     fun install(scope: OptionHookScope) {
         val dots = scope.selected(FeatureOptions.RED_DOTS)
         val dotName = "${OptionHookScope.HOST}.framework.widget.customerview.SmallDotsView"
@@ -35,6 +28,7 @@ internal object NavigationHook {
             "BOTTOM_TAB_OPERATION_RED_DOT_"
         )
         val methods = scope.find(methodStrings = markers)
+        val catalog = CatalogReporter(scope.context, FeatureOptions.REPORT_NAV)
         fun tabId(name: String) = scope.context.resources.getIdentifier(name, "id", OptionHookScope.HOST)
         val titleId = tabId("view_tab_title_title")
         val iconId = tabId("view_tab_title_icon")
@@ -64,24 +58,7 @@ internal object NavigationHook {
                 names.add(title)
                 if (title in hidden) slot.visibility = View.GONE
             }
-            if (customizeTabs) report(scope, names)
-        }
-    }
-
-    private fun report(scope: OptionHookScope, names: Set<String>) {
-        if (names.isEmpty()) return
-        synchronized(this) {
-            if (reported == names) return
-            reported = names
-        }
-        reporter.execute {
-            if (!HookSupport.attempt("底部导航目录") {
-                val bundle = Bundle().apply { putStringArrayList(MeTabOptions.ITEMS_KEY, ArrayList(names)) }
-                val result = scope.context.contentResolver.call(
-                    MeTabOptions.catalogUri, FeatureOptions.REPORT_NAV, null, bundle
-                )
-                check(result?.getBoolean("ok") == true)
-            }) synchronized(this) { if (reported == names) reported = emptySet() }
+            if (customizeTabs) catalog.report(names)
         }
     }
 }

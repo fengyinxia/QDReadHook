@@ -74,22 +74,23 @@
         <item>read_chapter_comment_audio_export_dialog</item>
         <item>read_chapter_comment_comment_long_click_copy</item>
     </string-array>
-    <string-array name="chapter_end_entries">
-        <item>阅读页-章末作家说</item>
-        <item>阅读页-章末本章说</item>
-        <item>阅读页-章末底部推荐票等</item>
-        <item>阅读页-章末激励视频</item>
-        <item>阅读页-章末疯狂更新</item>
-        <item>阅读页-章末新用户对话框阅读器</item>
-    </string-array>
-    <string-array name="chapter_end_values">
-        <item>read_chapter_end_author_say</item>
-        <item>read_chapter_end_book_say</item>
-        <item>read_chapter_end_bottom_recommend</item>
-        <item>read_chapter_end_reward_video</item>
-        <item>read_chapter_end_fantastic_update</item>
-        <item>read_chapter_end_new_user_dialog</item>
-    </string-array>
+    <!-- 仅用于翻译宿主上报的标识，不提供预设选项。 -->
+    <string name="read_chapter_end_author_say">作家说</string>
+    <string name="read_chapter_end_book_say">本章说</string>
+    <string name="read_chapter_end_bottom_recommend">底部推荐票等</string>
+    <string name="read_chapter_end_reward_video">激励视频</string>
+    <string name="read_chapter_end_book_recommend">书籍推荐</string>
+    <string name="read_chapter_end_type_1">追订提醒</string>
+    <string name="read_chapter_end_type_3">排行推荐</string>
+    <string name="read_chapter_end_type_4">标签推荐</string>
+    <string name="read_chapter_end_type_5">免费福利</string>
+    <string name="read_chapter_end_type_6">章节卡</string>
+    <string name="read_chapter_end_type_7">预售</string>
+    <string name="read_chapter_end_type_8">福利中心任务</string>
+    <string name="read_chapter_end_type_9">短视频推荐</string>
+    <string name="read_chapter_end_last_page">书末附加页</string>
+    <string name="read_chapter_end_fantastic_update">疯狂更新</string>
+    <string name="read_chapter_end_new_user_dialog">新用户提示</string>
     <string-array name="home_entries">
         <item>主页-顶部宝箱提示</item>
         <item>书架-每日导读</item>

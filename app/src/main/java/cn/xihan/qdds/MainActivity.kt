@@ -38,7 +38,7 @@ class MainActivity : AppCompatActivity() {
     private var homePosition = 0
     private var sharingAvailable = true
     private val catalogListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == MeTabOptions.CATALOG_KEY || key == FeatureOptions.NAV_CATALOG) {
+        if (key != null && key == editor?.catalogKey) {
             runOnUiThread { editor?.refreshCatalog() }
         }
     }

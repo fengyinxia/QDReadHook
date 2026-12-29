@@ -50,7 +50,7 @@
     <string name="sharing_help">请先在 LSPosed 中启用模块并确认起点在作用域内，再重新打开设置。当前配置不能保证被宿主读取。</string>
     <string name="saved_local">设置已保存，但配置共享不可用</string>
     <string name="help_title">使用帮助</string>
-    <string name="help_message">在 LSPosed 中启用模块，并将起点加入作用域。\n\n修改设置后，重启起点加载新配置；开关打开仅表示配置已开启，不代表功能已经验证生效。\n\n我 Tab 和底部导航目录由起点上报。目录为空时，打开对应页面后返回重新读取；重新读取不会修改隐藏名单，也不能修复目录同步异常。\n\n本页面不会自动重启起点、清除数据或修改账户信息。</string>
+    <string name="help_message">在 LSPosed 中启用模块，并将起点加入作用域。\n\n修改设置后，重启起点加载新配置；开关打开仅表示配置已开启，不代表功能已经验证生效。\n\n我 Tab、底部导航和章末目录由起点上报。章末组件会随阅读逐步补充。目录为空时，打开对应页面后返回重新读取；重新读取不会修改隐藏名单，也不能修复目录同步异常。\n\n本页面不会自动重启起点、清除数据或修改账户信息。</string>
     <string name="selection_hidden">勾选的项目将被隐藏</string>
     <string name="selection_intercepted">勾选的项目将被拦截</string>
     <string name="selection_enabled">勾选的功能将被开启</string>
@@ -67,6 +67,9 @@
     <string name="empty_catalog_title">暂无可用目录</string>
     <string name="empty_me_catalog">请打开起点的我页面，再返回重新读取。</string>
     <string name="empty_navigation_catalog">请保存并开启自定义底部导航，重启起点后返回重新读取。</string>
+    <string name="empty_chapter_end_catalog">在起点翻到章节末尾，再返回查看已发现的组件。</string>
+    <string name="chapter_end_type">章末类型 %1$s</string>
+    <string name="chapter_end_module">章末组件 %1$s</string>
     <string name="catalog_help">目录仍为空时，可检查模块作用域；也可能是目录同步异常。重新读取只读取现有目录。</string>
     <string name="catalog_refreshed">已重新读取现有目录</string>
     <string name="empty_search">没有匹配的项目</string>

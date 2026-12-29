@@ -7,7 +7,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
 
-/** 宿主只能上报菜单目录，不能通过此接口读取配置或更改隐藏项目。 */
+/** 宿主只能上报菜单标题和章末组件标识，不能读取配置或更改隐藏项目。 */
 class MeTabCatalogProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
@@ -16,6 +16,7 @@ class MeTabCatalogProvider : ContentProvider() {
         val catalogKey = when (method) {
             MeTabOptions.REPORT_METHOD -> MeTabOptions.CATALOG_KEY
             FeatureOptions.REPORT_NAV -> FeatureOptions.NAV_CATALOG
+            FeatureOptions.REPORT_END -> FeatureOptions.END_CATALOG
             else -> throw UnsupportedOperationException()
         }
         val ctx = requireNotNull(context)
