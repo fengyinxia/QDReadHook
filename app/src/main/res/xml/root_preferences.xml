@@ -22,6 +22,8 @@
             app:entries="@array/home_entries" app:entryValues="@array/home_values" />
         <MultiSelectListPreference app:key="searchOptions" app:title="@string/title_search"
             app:entries="@array/search_entries" app:entryValues="@array/search_values" />
+        <SwitchPreferenceCompat app:defaultValue="false" app:key="isEnableShelfExport"
+            app:title="@string/sw_shelf_export" />
     </PreferenceCategory>
     <PreferenceCategory app:title="@string/group_reading">
         <MultiSelectListPreference app:key="chapterCommentOptions" app:title="@string/title_comments"

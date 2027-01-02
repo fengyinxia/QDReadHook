@@ -14,5 +14,10 @@ internal object AdditionalFeatureHooks {
                 AutoChapterTaskHook.install(scope)
             }
         }
+        HookSupport.attempt("书架导出") {
+            if (scope.enabled(ShelfExportHook.OPTION_KEY)) {
+                ShelfExportHook.install(scope)
+            }
+        }
     }
 }

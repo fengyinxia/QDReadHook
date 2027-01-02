@@ -20,4 +20,5 @@ internal object FeatureOptions {
     const val HOME = "homeOptions"
     const val SEARCH = "searchOptions"
     const val MEMBER_BACKGROUND = "isEnableMemberCardBackground"
+    const val SHELF_EXPORT = "isEnableShelfExport"
 }
