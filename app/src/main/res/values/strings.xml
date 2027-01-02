@@ -5,6 +5,7 @@
     <string name="sw_autosignin">自动签到</string>
     <string name="sw_reward_ad">免广告领取奖励</string>
     <string name="sw_auto_chapter_task">自动完成章节卡任务</string>
+    <string name="sw_fragment_exchange">碎片自动兑换章节卡</string>
     <string name="sw_shelf_export">书架书籍导出到本地</string>
     <string name="sw_me_tab_options">自定义我 Tab 选项</string>
     <string name="me_tab_hidden_items">隐藏的选项</string>

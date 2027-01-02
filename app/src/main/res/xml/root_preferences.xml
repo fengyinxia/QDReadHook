@@ -6,6 +6,9 @@
             app:title="@string/sw_reward_ad" />
         <SwitchPreferenceCompat app:defaultValue="false" app:key="isEnableAutoChapterTask"
             app:title="@string/sw_auto_chapter_task" />
+        <SwitchPreferenceCompat app:defaultValue="false" app:key="isEnableFragmentExchange"
+            app:summary="兑换日自动将碎片兑换为最高档章节卡（每周一次）"
+            app:title="@string/sw_fragment_exchange" />
     </PreferenceCategory>
     <PreferenceCategory app:title="@string/group_pages">
         <PreferenceScreen app:key="screen_me_tab" app:title="@string/title_me_tab">

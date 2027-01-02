@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.webkit.CookieManager
+import android.widget.Toast
 import de.robv.android.xposed.XposedHelpers
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,6 +18,7 @@ import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.LinkedHashMap
 import java.util.Locale
@@ -28,12 +30,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 internal object AutoChapterTaskHook {
     const val OPTION_KEY = "isEnableAutoChapterTask"
+    const val FRAGMENT_OPTION_KEY = "isEnableFragmentExchange"
 
     private const val TAG = "章节卡激励自动任务"
     private const val HOME_CLS = "com.qidian.QDReader.ui.activity.MainGroupActivity"
     private const val HOST = "https://druidv6.if.qidian.com"
     private const val URL_MAIN = HOST + "/argus/api/v2/video/adv/mainPage"
     private const val URL_FINISH = HOST + "/argus/api/v1/video/adv/finishWatch"
+    private const val URL_EXCHANGE_PAGE = HOST + "/argus/api/v3/checkin/checkinexchangepage"
+    private const val URL_EXCHANGE_GOODS = HOST + "/argus/api/v3/checkin/exchangegoods"
     private const val STORE = "qd_chapter_task_auto"
     private const val VIDEO_TYPE = 3
     private const val COOLDOWN_MS = 30 * 60 * 1000L
@@ -66,6 +71,8 @@ internal object AutoChapterTaskHook {
     private var activeDialog: Dialog? = null
     private var appContext: Context? = null
     private var hostLoader: ClassLoader? = null
+    private var adTaskEnabled = true
+    private var fragmentExchangeEnabled = false
     @Volatile private var reflectReady = false
 
     private var fockInstance: Any? = null
@@ -96,6 +103,8 @@ internal object AutoChapterTaskHook {
         val app = scope.context.applicationContext as Application
         appContext = app
         hostLoader = scope.loader
+        adTaskEnabled = scope.enabled(OPTION_KEY)
+        fragmentExchangeEnabled = scope.enabled(FRAGMENT_OPTION_KEY)
         // 反射定位、FockUtil 类加载与 OkHttpClient 构建推迟到后台首次执行，避免拖慢启动主线程。
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
@@ -128,7 +137,7 @@ internal object AutoChapterTaskHook {
                 dismissReport(activity)
             }
         })
-        HookSupport.log(TAG, "已启用：每日首次进入主界面后自动执行")
+        HookSupport.log(TAG, "已启用：广告任务=$adTaskEnabled，碎片兑换=$fragmentExchangeEnabled（进入主界面后自动执行）")
     }
 
     private fun ensureReflect(loader: ClassLoader): Boolean {
@@ -234,8 +243,16 @@ internal object AutoChapterTaskHook {
                 if (!ensureReflect(loader)) {
                     HookSupport.log(TAG, "宿主签名或 nib 组件定位失败，本次跳过")
                 } else if (!cancelRequested) {
-                    val session = checkEligibility(ctx)
-                    if (session != null && !cancelRequested) runAll(ctx, session)
+                    val session = readSession(ctx)
+                    if (session != null && !cancelRequested) {
+                        if (adTaskEnabled && isAdTaskEligible(ctx, session.guid) && !cancelRequested) {
+                            notifyTaskStart(ctx)
+                            runAll(ctx, session)
+                        }
+                        if (fragmentExchangeEnabled && !cancelRequested) {
+                            runFragmentExchange(ctx, session)
+                        }
+                    }
                 }
             } catch (t: Throwable) {
                 logError("执行异常终止", t)
@@ -247,6 +264,17 @@ internal object AutoChapterTaskHook {
 
     private fun logError(message: String, t: Throwable) {
         HookSupport.log(TAG, "$message：${t.javaClass.simpleName}")
+    }
+
+    /** 轻量开始提示：仅通过资格检查、真正开始执行时弹一次，离开主界面后不再补弹。 */
+    private fun notifyTaskStart(context: Context) {
+        HookSupport.log(TAG, "开始执行自动任务")
+        handler.post {
+            if (cancelRequested || lastActivity?.javaClass?.name != HOME_CLS) return@post
+            runCatching {
+                Toast.makeText(context.applicationContext, "开始自动完成章节卡任务…", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun store(context: Context) =
@@ -308,8 +336,8 @@ internal object AutoChapterTaskHook {
 
     private class LoginSession(val guid: String, val cookieHeader: String)
 
-    /** 资格检查与任务执行共用同一份 Cookie 和 guid，避免检查后再次读取造成账号归属不一致。 */
-    private fun checkEligibility(context: Context): LoginSession? {
+    /** 会话与任务执行共用同一份 Cookie 和 guid，避免检查后再次读取造成账号归属不一致。 */
+    private fun readSession(context: Context): LoginSession? {
         if (cancelRequested) return null
         val sp = store(context)
         // 旧版报告没有归属标记，不能交给当前账号展示。
@@ -317,12 +345,16 @@ internal object AutoChapterTaskHook {
         val cookie = readCookie() ?: return null
         val guid = cookie["ywguid"] ?: return null
         val ywkey = cookie["ywkey"] ?: return null
-        val day = today()
-        if (sp.getString("done_" + guid, "") == day) return null
-        if (sp.getString("risk_" + guid, "") == day) return null
-        val lastTs = sp.getLong("last_ts_" + guid, 0L)
-        if (System.currentTimeMillis() - lastTs < COOLDOWN_MS) return null
         return LoginSession(guid, "ywguid=$guid; ywkey=$ywkey")
+    }
+
+    private fun isAdTaskEligible(context: Context, guid: String): Boolean {
+        val sp = store(context)
+        val day = today()
+        if (sp.getString("done_" + guid, "") == day) return false
+        if (sp.getString("risk_" + guid, "") == day) return false
+        val lastTs = sp.getLong("last_ts_" + guid, 0L)
+        return System.currentTimeMillis() - lastTs >= COOLDOWN_MS
     }
 
     /** 页面离开或当前登录账号已变化/退出时，不再继续发出任何有副作用的请求。 */
@@ -834,6 +866,297 @@ internal object AutoChapterTaskHook {
         } catch (t: Throwable) {
             logError("收获面板弹出失败", t)
         }
+    }
+
+    // ---------- 碎片自动兑换最高档章节卡（独立开关） ----------
+
+    private class FragGood(
+        val goodsId: Long,
+        val goodsName: String,
+        val cardCount: Int,
+        val goodsScore: Int,
+        val status: Int
+    )
+
+    private class FragLoad(
+        val goods: List<FragGood>?,
+        val balance: Int = 0,
+        val stopForDay: Boolean = false,
+        val detail: String = ""
+    )
+
+    /** 以本周周日日期（Asia/Shanghai）作为碎片兑换周期的 key，使周日至周六的同一兑换窗口归到同一周。 */
+    private fun weekSundayKey(): String {
+        val tz = TimeZone.getTimeZone("Asia/Shanghai")
+        val fmt = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = tz }
+        val dayStr = fmt.format(Date())
+        val cal = Calendar.getInstance(tz).apply {
+            clear()
+            set(
+                dayStr.substring(0, 4).toInt(),
+                dayStr.substring(4, 6).toInt() - 1,
+                dayStr.substring(6, 8).toInt(),
+                12, 0, 0
+            )
+        }
+        // DAY_OF_WEEK 恒为 1=周日..7=周六，与 firstDayOfWeek 无关；偏移到最近的周日（含当天）。
+        val dow = cal.get(Calendar.DAY_OF_WEEK)
+        val offset = (Calendar.SUNDAY - dow + 7) % 7
+        cal.add(Calendar.DAY_OF_MONTH, offset)
+        return fmt.format(cal.time)
+    }
+
+    private fun optLong(obj: JSONObject, key: String): Long {
+        return when (val v = obj.opt(key)) {
+            is Number -> v.toLong()
+            is String -> v.trim().toLongOrNull() ?: 0L
+            else -> 0L
+        }
+    }
+
+    private fun optMessage(obj: JSONObject?, key: String): String {
+        val s = obj?.optString(key, "")?.trim().orEmpty()
+        return if (s == "null") "" else s
+    }
+
+    private fun notifyFragmentStart(context: Context) {
+        HookSupport.log(TAG, "碎片兑换：开始兑换最高档章节卡")
+        handler.post {
+            if (cancelRequested || lastActivity?.javaClass?.name != HOME_CLS) return@post
+            runCatching {
+                Toast.makeText(context.applicationContext, "开始自动兑换碎片章节卡…", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** 分片 sleep 及时响应取消；返回 false 表示已取消，不应继续发请求。 */
+    private fun sleepCancellable(ms: Long): Boolean {
+        var remaining = ms
+        while (remaining > 0L) {
+            if (cancelRequested) return false
+            val step = minOf(remaining, 200L)
+            Thread.sleep(step)
+            remaining -= step
+        }
+        return !cancelRequested
+    }
+
+    private fun loadFragmentGoods(context: Context, cookieHeader: String): FragLoad {
+        val res = httpCall(context, cookieHeader, URL_EXCHANGE_PAGE, emptyList(), false)
+            ?: return FragLoad(null, detail = "网络请求无响应")
+        if (res.first != 200) {
+            val auth = res.first == 401 || res.first == 403 || res.first == 429
+            return FragLoad(null, stopForDay = auth, detail = "HTTP ${res.first}")
+        }
+        val json = runCatching { JSONObject(res.second) }.getOrNull()
+            ?: return FragLoad(null, detail = "响应非 JSON")
+        val result = json.optInt("Result", Int.MIN_VALUE)
+        if (result != 0) {
+            // 业务拒绝（活动未开/鉴权/限频等）当天不再反复拉取。
+            return FragLoad(null, stopForDay = true, detail = "Result=$result ${optMessage(json, "Message")}".trim())
+        }
+        val data = json.optJSONObject("Data") ?: return FragLoad(null, detail = "缺少 Data")
+        val balance = data.optInt("Balance", 0)
+        val arr = data.optJSONArray("Goods")
+        val list = ArrayList<FragGood>()
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val g = arr.optJSONObject(i) ?: continue
+                val id = optLong(g, "GoodsId")
+                if (id <= 0L) continue
+                list.add(
+                    FragGood(
+                        goodsId = id,
+                        goodsName = optMessage(g, "GoodsName").ifEmpty { "章节卡" },
+                        cardCount = g.optInt("ChapterCardCount", 0),
+                        goodsScore = g.optInt("GoodsScore", 0),
+                        status = g.optInt("Status", 0)
+                    )
+                )
+            }
+        }
+        return FragLoad(list, balance = balance)
+    }
+
+    private fun deliverFragmentReport(
+        context: Context,
+        guid: String,
+        completed: Boolean,
+        hitRisk: Boolean,
+        reason: String,
+        title: String,
+        tip: String,
+        goods: FragGood? = null
+    ) {
+        val report = JSONObject()
+            .put("ts", System.currentTimeMillis())
+            .put("day", today())
+            .put("completed", completed)
+            .put("hitRisk", hitRisk)
+            .put("retryable", false)
+            .put("reason", reason)
+            .put("cardPoints", 0)
+            .put("cardCount", 0)
+            .put("claimedRuns", 0)
+            .put("titleOverride", title)
+            .put("tipOverride", tip)
+            .put("items", JSONArray())
+        if (goods != null) {
+            report.put("summaryLabelOverride", "本次兑换章节卡")
+                .put("bigTextOverride", "${goods.cardCount}点")
+                .put("items", JSONArray().put(JSONObject().put("name", goods.goodsName).put("count", 1)))
+        }
+        handler.post { deliverReport(context, reportKey(guid), report) }
+    }
+
+    private fun runFragmentExchange(context: Context, session: LoginSession) {
+        val guid = session.guid
+        val sp = store(context)
+        val day = today()
+        val week = weekSundayKey()
+        if (sp.getString("done_frag_" + guid, "") == week) return
+        if (sp.getString("risk_frag_" + guid, "") == week) return
+        if (sp.getString("frag_check_day_" + guid, "") == day) return
+        if (sp.getString("frag_err_day_" + guid, "") == day) return
+        if (System.currentTimeMillis() - sp.getLong("frag_ts_" + guid, 0L) < COOLDOWN_MS) return
+
+        if (accountOrPageInvalid(session)) return
+        val loaded = loadFragmentGoods(context, session.cookieHeader)
+        val goods = loaded.goods
+        if (goods == null) {
+            val editor = sp.edit().putLong("frag_ts_" + guid, System.currentTimeMillis())
+            if (loaded.stopForDay) editor.putString("frag_check_day_" + guid, day)
+            editor.apply()
+            HookSupport.log(TAG, "碎片兑换：查询兑换页失败（${loaded.detail}）")
+            return
+        }
+        if (goods.isEmpty()) {
+            sp.edit().putString("frag_check_day_" + guid, day)
+                .putLong("frag_ts_" + guid, System.currentTimeMillis()).apply()
+            HookSupport.log(TAG, "碎片兑换：商品列表为空，今日不再检查")
+            return
+        }
+
+        // 兑换日完全以服务端 Status 为准（1=当前可兑，2=周日可兑/非兑换日），不本地写死星期几。
+        if (goods.none { it.status == 1 } && goods.any { it.status == 2 }) {
+            sp.edit().putString("frag_check_day_" + guid, day)
+                .putLong("frag_ts_" + guid, System.currentTimeMillis()).apply()
+            HookSupport.log(TAG, "碎片兑换：非兑换日（Status=2 周日可兑），今日不再检查")
+            return
+        }
+
+        // 只锁定最高档那一项（GoodsScore 最大，其次 ChapterCardCount 最大），绝不退而换低档。
+        val best = goods.maxWithOrNull(compareBy({ it.goodsScore }, { it.cardCount })) ?: return
+        if (best.status != 1) {
+            // 可兑日但最高档暂不可兑（如碎片还没攒够）：只记 30 分钟冷却，不换低档、不记完成、不弹窗。
+            sp.edit().putLong("frag_ts_" + guid, System.currentTimeMillis()).apply()
+            HookSupport.log(TAG, "碎片兑换：最高档暂不可兑(Status=${best.status}，碎片 ${loaded.balance}/${best.goodsScore})，稍后重查")
+            return
+        }
+
+        if (accountOrPageInvalid(session)) return
+        if (!sleepCancellable(2000L + random.nextInt(1000))) return
+        if (accountOrPageInvalid(session)) return
+        notifyFragmentStart(context)
+
+        val res = httpCall(
+            context,
+            session.cookieHeader,
+            URL_EXCHANGE_GOODS,
+            listOf("goodId" to best.goodsId.toString()),
+            true
+        )
+        val tsNow = System.currentTimeMillis()
+        if (res == null || res.first != 200) {
+            val editor = sp.edit().putLong("frag_ts_" + guid, tsNow)
+            if (res != null && (res.first == 401 || res.first == 403 || res.first == 429)) {
+                editor.putString("frag_err_day_" + guid, day)
+            }
+            editor.apply()
+            HookSupport.log(TAG, "碎片兑换：兑换请求失败（HTTP ${res?.first ?: "无响应"}）")
+            return
+        }
+        val json = runCatching { JSONObject(res.second) }.getOrNull()
+        if (json == null) {
+            sp.edit().putLong("frag_ts_" + guid, tsNow).apply()
+            HookSupport.log(TAG, "碎片兑换：兑换响应解析失败")
+            return
+        }
+        val data = json.optJSONObject("Data")
+        val risk = data?.optJSONObject("RiskConf")
+        if (risk != null && risk.optInt("BanId", 0) != 0) {
+            // 风控：绝不代过滑块/短信验证，绝不带验证参数重试；记本周风控并弹窗请用户手动处理。
+            val banId = risk.optInt("BanId", 0)
+            val banMsg = optMessage(risk, "BanMessage")
+            val reason = when (banId) {
+                1 -> banMsg.ifEmpty { "触发风控限制，已停止" }
+                2 -> "遇到滑块验证，已安全停止"
+                3 -> "遇到短信验证，已安全停止"
+                else -> banMsg.ifEmpty { "触发风控验证(BanId=$banId)，已安全停止" }
+            }
+            sp.edit().putString("risk_frag_" + guid, week).putLong("frag_ts_" + guid, tsNow).apply()
+            HookSupport.log(TAG, "碎片兑换：触发风控(BanId=$banId)，本周停止自动兑换")
+            deliverFragmentReport(
+                context, guid,
+                completed = false, hitRisk = true,
+                reason = reason,
+                title = "碎片兑换已暂停",
+                tip = "本周不再自动兑换，请前往福利中心手动完成验证。"
+            )
+            return
+        }
+
+        val result = json.optInt("Result", Int.MIN_VALUE)
+        if (result != 0) {
+            val msg = optMessage(data, "Message").ifEmpty {
+                optMessage(json, "Message").ifEmpty { "服务端返回异常($result)" }
+            }
+            val editor = sp.edit().putLong("frag_ts_" + guid, tsNow)
+            when {
+                msg.contains("不足") -> {
+                    // 碎片不足：静默等碎片，30 分钟冷却后可再查，不写 done 不弹窗。
+                    editor.apply()
+                    HookSupport.log(TAG, "碎片兑换：服务端提示碎片不足（$msg），稍后重查")
+                    return
+                }
+                msg.contains("上限") || msg.contains("次数") || msg.contains("已兑") -> {
+                    editor.putString("done_frag_" + guid, week).apply()
+                    HookSupport.log(TAG, "碎片兑换：已达兑换上限（$msg），本周不再尝试")
+                    deliverFragmentReport(
+                        context, guid,
+                        completed = false, hitRisk = false,
+                        reason = msg,
+                        title = "碎片兑换提示",
+                        tip = "本周不再自动尝试，可在福利中心查看兑换记录。"
+                    )
+                    return
+                }
+                else -> {
+                    editor.putString("frag_err_day_" + guid, day).apply()
+                    HookSupport.log(TAG, "碎片兑换：服务端拒绝（$msg），今日不再重试")
+                    deliverFragmentReport(
+                        context, guid,
+                        completed = false, hitRisk = false,
+                        reason = msg,
+                        title = "碎片兑换已暂停",
+                        tip = "今日不再自动重试，可在福利中心手动兑换。"
+                    )
+                    return
+                }
+            }
+        }
+
+        // Result == 0：服务端已确认兑换成功，先落盘本周完成标记（即使中途离开主界面也不能重复兑）。
+        sp.edit().putString("done_frag_" + guid, week).putLong("frag_ts_" + guid, tsNow).apply()
+        HookSupport.log(TAG, "碎片兑换成功：${best.goodsName}（${best.cardCount}点），消耗 ${best.goodsScore} 碎片")
+        deliverFragmentReport(
+            context, guid,
+            completed = true, hitRisk = false,
+            reason = "消耗 ${best.goodsScore} 碎片兑换，兑换后 7 天有效",
+            title = "碎片兑换成功",
+            tip = "",
+            goods = best
+        )
     }
 
     private fun httpCall(

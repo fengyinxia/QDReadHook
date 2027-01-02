@@ -51,6 +51,10 @@ internal object ChapterRewardReporter {
         val cardCount = report.optLong("cardCount", 0L)
         val claimedRuns = report.optInt("claimedRuns", 0)
         val items: JSONArray = report.optJSONArray("items") ?: JSONArray()
+        val titleOverride = report.optString("titleOverride", "")
+        val summaryLabelOverride = report.optString("summaryLabelOverride", "")
+        val bigTextOverride = report.optString("bigTextOverride", "")
+        val tipOverride = report.optString("tipOverride", "")
 
         val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
         dialog.setOwnerActivity(activity)
@@ -90,6 +94,7 @@ internal object ChapterRewardReporter {
         // 标题与副标题
         content.addView(makeText(
             when {
+                titleOverride.isNotEmpty() -> titleOverride
                 items.length() == 0 -> "章节卡任务已暂停"
                 completed -> "本次福利已到账"
                 else -> "本次激励收获"
@@ -118,7 +123,7 @@ internal object ChapterRewardReporter {
         content.addView(subtitleView)
 
         // 汇总卡片（有收获时才显示）
-        if (items.length() > 0 || claimedRuns > 0) {
+        if (items.length() > 0 || claimedRuns > 0 || bigTextOverride.isNotEmpty()) {
             val summaryBox = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -128,10 +133,15 @@ internal object ChapterRewardReporter {
                     cornerRadius = dp(12).toFloat()
                 }
             }
-            val summaryLabel = if (cardPoints > 0L || cardCount > 0L) "本次获得章节卡" else "本次领取激励奖励"
+            val summaryLabel = when {
+                summaryLabelOverride.isNotEmpty() -> summaryLabelOverride
+                cardPoints > 0L || cardCount > 0L -> "本次获得章节卡"
+                else -> "本次领取激励奖励"
+            }
             summaryBox.addView(makeText(summaryLabel, 12f, brandRed, gravity = Gravity.CENTER))
 
             val bigText = when {
+                bigTextOverride.isNotEmpty() -> bigTextOverride
                 cardPoints > 0L -> "$cardPoints 点"
                 cardCount > 0L -> "$cardCount 份"
                 else -> "共领取 $claimedRuns 次"
@@ -190,8 +200,9 @@ internal object ChapterRewardReporter {
             ))
         }
 
-        if (hitRisk || !completed) {
+        if (hitRisk || !completed || tipOverride.isNotEmpty()) {
             val tip = when {
+                tipOverride.isNotEmpty() -> tipOverride
                 hitRisk -> "当天不再自动尝试，请前往福利中心查看验证要求。"
                 retryable -> "本次任务开始 30 分钟后，再次进入主界面时可自动重试。"
                 else -> "当天不再自动尝试，可在福利中心查看任务进度。"
