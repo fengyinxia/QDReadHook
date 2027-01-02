@@ -9,6 +9,35 @@ internal object AdBlockHook {
         selected.forEach { option -> HookSupport.attempt("广告/$option") {
             when (option) {
                 "splash_ad" -> {
+                    // 先拦截分发，避免首次启动时 DexKit 延后定位，漏掉已缓存的推广。
+                    val manager = "$host.bll.splash.SplashManager"
+                    val signature = listOf("android.app.Activity", "int", "$host.repository.entity.SplashItem",
+                        "java.lang.String", "$manager\$judian")
+                    val dispatch = scope.clazz(manager)?.declaredMethods.orEmpty().filter { method ->
+                        method.returnType == Void.TYPE && method.parameterTypes.map { it.name } == signature
+                    }
+                    // 宿主自身的取首帧并移除缓存方法：j(String): Bitmap，找不到时静默跳过清理。
+                    val frameRemover = scope.clazz(manager)?.let { cls ->
+                        runCatching {
+                            cls.getMethod("j", String::class.java)
+                                .takeIf { it.returnType.name == "android.graphics.Bitmap" }
+                        }.getOrNull()
+                    }
+                    scope.before("闪屏推广", dispatch) { param ->
+                        // 图片、H5、视频和 SDK 广告走宿主的无广告分支，保留原回调及纪念日页面。
+                        val type = param.args[1] as Int
+                        if (type in 0..3) {
+                            val videoPath = param.args[3] as? String
+                            param.args[1] = -1
+                            param.args[2] = null
+                            param.args[3] = null
+                            if (type == 2 && !videoPath.isNullOrEmpty() && frameRemover != null) {
+                                // 视频首帧在分发前已解码放入宿主缓存，仅由 SplashVideoActivity 取出；
+                                // 拦截后用宿主自身方法移除，避免 Bitmap 长期滞留在静态单例中。
+                                runCatching { frameRemover.invoke(param.thisObject, videoPath) }
+                            }
+                        }
+                    }
                     scope.skip(option, scope.find(methodStrings = listOf("localLabels="),
                         params = listOf("android.content.Context"), returns = "void"))
                     val keys = listOf("SettingSplashEnableGDT", "SettingSplashGDTShowMaxCountOnDay",

@@ -4,6 +4,8 @@
             app:title="@string/sw_autosignin" />
         <SwitchPreferenceCompat app:defaultValue="false" app:key="isEnableRewardWithoutAd"
             app:title="@string/sw_reward_ad" />
+        <SwitchPreferenceCompat app:defaultValue="false" app:key="isEnableAutoChapterTask"
+            app:title="@string/sw_auto_chapter_task" />
     </PreferenceCategory>
     <PreferenceCategory app:title="@string/group_pages">
         <PreferenceScreen app:key="screen_me_tab" app:title="@string/title_me_tab">

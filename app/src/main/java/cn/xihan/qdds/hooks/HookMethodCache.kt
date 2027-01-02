@@ -2,7 +2,6 @@ package cn.xihan.qdds.hooks
 
 import android.content.Context
 import android.util.AtomicFile
-import cn.xihan.qdds.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -11,12 +10,16 @@ import java.lang.reflect.Method
 /** 只存方法描述符；不存账号、偏好、ClassLoader 或 DexKit 对象。仅启动安装线程访问。 */
 internal class HookMethodCache(context: Context, private val loader: ClassLoader) {
     private val file = AtomicFile(File(context.codeCacheDir, "qdreadhook/methods.json"))
-    private val identity: String = run {
+    val hostVersionCode: Int
+    private val identity: String
+
+    init {
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        hostVersionCode = info.versionCode
         val paths = listOf(context.applicationInfo.sourceDir) +
             context.applicationInfo.splitSourceDirs.orEmpty().toList()
-        JSONArray().put(CACHE_REVISION).put(BuildConfig.VERSION_CODE).put(context.packageName)
-            .put(info.versionCode).put(info.lastUpdateTime)
+        identity = JSONArray().put(CACHE_REVISION).put(context.packageName)
+            .put(hostVersionCode).put(info.lastUpdateTime)
             .put(JSONArray(paths.map { path ->
                 val apk = File(path)
                 JSONArray().put(path).put(apk.length()).put(apk.lastModified())
@@ -30,10 +33,19 @@ internal class HookMethodCache(context: Context, private val loader: ClassLoader
         if (file.baseFile.length() > MAX_BYTES) JSONObject()
         else {
             val root = JSONObject(file.openRead().bufferedReader().use { it.readText() })
-            if (root.optString("identity") == identity) root.getJSONObject("queries") else JSONObject()
+            if (matchesIdentity(root.getString("identity"))) root.getJSONObject("queries") else JSONObject()
         }
     } catch (_: Exception) {
         JSONObject()
+    }
+
+    private fun matchesIdentity(saved: String): Boolean {
+        if (saved == identity) return true
+        // 旧格式第二项为模块版本号。仅忽略这一项，下次有补查结果时再随缓存一起写回。
+        val legacy = JSONArray(saved)
+        if (legacy.length() != 6 || legacy.opt(1) !is Int) return false
+        legacy.remove(1)
+        return legacy.toString() == identity
     }
 
     /** null 为未命中；空列表为本版本确实没有匹配目标，避免每次启动重复查零结果。 */
@@ -112,7 +124,7 @@ internal class HookMethodCache(context: Context, private val loader: ClassLoader
     }
 
     companion object {
-        // 修改自定义定位规则语义时递增；普通查询条件本身也属于缓存键。
+        // 仅缓存格式或全局定位语义不兼容时递增。单条自定义规则改自己的 lookup 键版本。
         private const val CACHE_REVISION = 2
         private const val MAX_BYTES = 128 * 1024
     }

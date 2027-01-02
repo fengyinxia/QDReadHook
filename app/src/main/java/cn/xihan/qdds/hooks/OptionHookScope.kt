@@ -19,6 +19,7 @@ import java.lang.reflect.Method
 internal class OptionHookScope(val context: Context, val prefs: XSharedPreferences) : AutoCloseable {
     val loader: ClassLoader = context.classLoader
     private val cache = HookMethodCache(context, loader)
+    val hostVersionCode: Int get() = cache.hostVersionCode
     private val deferred = mutableListOf<Pair<String, () -> Unit>>()
     private val installedHooks = mutableSetOf<Triple<String, Method, Boolean>>()
     private var scanningAllowed = false

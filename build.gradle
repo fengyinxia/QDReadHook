@@ -1,8 +1,8 @@
 buildscript {
     ext {
 
-        appVersionName = '1.0.3'
-        appVersionCode = '6'
+        appVersionName = '1.0.7'
+        appVersionCode = '10'
 
         minSdkVersion = 24
         targetSdkVersion = 32

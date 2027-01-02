@@ -5,6 +5,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import cn.xihan.qdds.FeatureOptions
 import cn.xihan.qdds.MeTabOptions
+import java.lang.reflect.Modifier
 
 internal object NavigationHook {
     fun install(scope: OptionHookScope) {
@@ -23,11 +24,19 @@ internal object NavigationHook {
         val customizeTabs = scope.enabled(FeatureOptions.NAV_ENABLED)
         val hideBadges = "bottom_navigation_bar" in dots
         if (!customizeTabs && !hideBadges) return
-        val markers = listOf(
+        // 7.9.490 的底栏会在后台补查完成前创建，冷启动时直接挂上已验证的方法。
+        val direct = when (scope.hostVersionCode) {
+            2046 -> runCatching {
+                scope.clazz("${OptionHookScope.HOST}.ui.widget.maintab.PagerSlidingTabStrip")
+                    ?.getDeclaredMethod("s")
+                    ?.takeIf { it.returnType == Void.TYPE && it.modifiers == Modifier.PUBLIC }
+            }.getOrNull()
+            else -> null
+        }
+        val methods = if (direct != null) listOf(direct) else scope.find(methodStrings = listOf(
             "Icon tab provider return null when index in [0, tab count).", "tabLayout",
             "BOTTOM_TAB_OPERATION_RED_DOT_"
-        )
-        val methods = scope.find(methodStrings = markers)
+        ))
         val catalog = CatalogReporter(scope.context, FeatureOptions.REPORT_NAV)
         fun tabId(name: String) = scope.context.resources.getIdentifier(name, "id", OptionHookScope.HOST)
         val titleId = tabId("view_tab_title_title")
